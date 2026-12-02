@@ -7,7 +7,9 @@ import base64
 import getpass
 import http.server
 import json
+import sys
 import urllib.parse
+import urllib.error
 import urllib.request
 import webbrowser
 
@@ -15,7 +17,9 @@ CLIENT_ID = "820963f8d5cd4013857e2aff1e9907b5"
 REDIRECT = "http://127.0.0.1:8888/callback"
 SCOPES = "user-read-currently-playing user-read-recently-played"
 
-secret = getpass.getpass("Client secret: ")
+secret = getpass.getpass("Client secret: ").strip()
+if len(secret) != 32:
+    sys.exit(f"Client secret should be 32 characters, got {len(secret)}: the paste didn't take?")
 code = ""
 
 
@@ -47,5 +51,8 @@ request = urllib.request.Request(
     ).encode(),
     headers={"Authorization": f"Basic {auth}"},
 )
-with urllib.request.urlopen(request) as response:
-    print(json.load(response)["refresh_token"])
+try:
+    with urllib.request.urlopen(request) as response:
+        print(json.load(response)["refresh_token"])
+except urllib.error.HTTPError as error:
+    sys.exit(f"Spotify refused: {error.read().decode()}")
