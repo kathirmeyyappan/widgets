@@ -35,6 +35,9 @@ async function getAccessToken(env) {
     body: `grant_type=refresh_token&refresh_token=${env.SPOTIFY_REFRESH_TOKEN}`,
   });
   const data = await res.json();
+  if (!data.access_token) {
+    throw new Error(`token refresh ${res.status}: ${data.error} ${data.error_description ?? ""}`.trim());
+  }
   cachedToken = data.access_token;
   tokenExpiresAt = Date.now() + (data.expires_in - 60) * 1000;
   return cachedToken;
@@ -56,6 +59,9 @@ function json(data, origin) {
 
 async function spotifyJson(res, label) {
   const text = await res.text();
+  if (!res.ok && res.status !== 204) {
+    console.error(`[${label}] status=${res.status} body=${text.slice(0, 200)}`);
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -114,7 +120,7 @@ export default {
 
       const npData = await spotifyJson(npRes, "currently-playing");
       const track = npData?.item;
-      if (!track) return json({ isPlaying: false }, origin);
+      if (!track) return json({ isPlaying: false, ...(npData?.error && { error: npData.error.message }) }, origin);
 
       // Prime the last-played cache with the current track for free, so
       // pausing shows this song without ever calling recently-played.
