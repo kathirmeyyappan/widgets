@@ -1,0 +1,51 @@
+"""Prints a new Spotify refresh token for the worker (they last 180 days).
+
+Needs http://127.0.0.1:8888/callback in the app's Redirect URIs.
+"""
+
+import base64
+import getpass
+import http.server
+import json
+import urllib.parse
+import urllib.request
+import webbrowser
+
+CLIENT_ID = "820963f8d5cd4013857e2aff1e9907b5"
+REDIRECT = "http://127.0.0.1:8888/callback"
+SCOPES = "user-read-currently-playing user-read-recently-played"
+
+secret = getpass.getpass("Client secret: ")
+code = ""
+
+
+class Callback(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        global code
+        code = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("code", [""])[0]
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Done, back to the terminal.")
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+query = urllib.parse.urlencode(
+    {"response_type": "code", "client_id": CLIENT_ID, "scope": SCOPES, "redirect_uri": REDIRECT}
+)
+webbrowser.open(f"https://accounts.spotify.com/authorize?{query}")
+with http.server.HTTPServer(("127.0.0.1", 8888), Callback) as server:
+    while not code:
+        server.handle_request()
+
+auth = base64.b64encode(f"{CLIENT_ID}:{secret}".encode()).decode()
+request = urllib.request.Request(
+    "https://accounts.spotify.com/api/token",
+    data=urllib.parse.urlencode(
+        {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT}
+    ).encode(),
+    headers={"Authorization": f"Basic {auth}"},
+)
+with urllib.request.urlopen(request) as response:
+    print(json.load(response)["refresh_token"])
